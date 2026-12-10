@@ -1440,11 +1440,23 @@ wrap() {
 # the row is written: an unmeasurable session is not a proven-empty one.
 MIN_SESSION_MIN="${MINDFORGE_MIN_SESSION_MIN:-2}"
 
+# F-3 · A saved (scheduled) task's run is not a working session. An hourly task
+# logged a "(not wrapped)" row every hour, and every briefing then asked the
+# person what that "session" did. The run's first prompt says where it came
+# from ("turnOrigin":"scheduled"); by session-end its transcript is on disk.
+scheduled_run() {
+  [ -n "$SID" ] && [ -d "$CLAUDE_DIR/projects" ] || return 1
+  local t; t=$(find "$CLAUDE_DIR/projects" -mindepth 2 -maxdepth 2 -name "$SID.jsonl" -print -quit 2>/dev/null)
+  [ -n "$t" ] || return 1
+  grep -m1 '"type": *"user"' "$t" 2>/dev/null | grep -q '"turnOrigin": *"scheduled"'
+}
+
 session_end() {
   local MK; MK=$(own_mark)
   [ -r "$MK" ] || exit 0            # never started, or swept
   # Wrapped already: the row exists, so the mark is simply spent.
   mark_wrapped "$MK" && { rm -f "$MK"; exit 0; }
+  scheduled_run && { rm -f "$MK"; exit 0; }
   local sd st epoch
   sd=$(cut -f1 "$MK"); st=$(cut -f2 "$MK")
   epoch=$(date -d "$sd $st" +%s 2>/dev/null || true)

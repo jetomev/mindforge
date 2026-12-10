@@ -4,6 +4,7 @@ Newest first.
 
 ## Unreleased
 
+- **A saved task's run is no longer a session (F-3).** An hourly scheduled task logged a "(not wrapped)" row every hour, and every chat's briefing then asked the maintainer what that "session" did. session-end now reads the run's transcript: when its first prompt came from a schedule (`"turnOrigin":"scheduled"`), the mark is spent and no row is written. A chat a person started still logs as before. 394 checks (was 391), all passing; the new ones failed on the old code first.
 - **Recommended first shows three, not two** (the maintainer, 2026-12-10). Three projects in front at once, and the brief cut the third off. 391 checks, all passing.
 
 ## v0.1.13 — 2026-11-16

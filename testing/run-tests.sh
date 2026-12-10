@@ -209,6 +209,27 @@ if begin "sweep: live chat keeps its mark"; then
   end
 fi
 
+# F-3 · A saved (scheduled) task's run is not a working session. The maintainer's hourly
+# task logged a "(not wrapped)" row every hour, and every chat's briefing then asked him
+# what that "session" did (2026-12-10). Its transcript's first prompt says so: skip it.
+if begin "session-end: a scheduled run logs no row"; then
+  mkdir -p "$SB/state/marks" "$SB/home/.claude/projects/-sb"
+  ago=$(date -d '30 minutes ago' '+%F%t%H:%M')
+  printf '%s\n' "$ago" > "$SB/state/marks/$SID"
+  printf '%s\n' '{"type":"queue-operation"}' \
+    '{"type":"user","turnOrigin":"scheduled","message":{"content":"<scheduled-task name=\"x\">"}}' \
+    > "$SB/home/.claude/projects/-sb/$SID.jsonl"
+  mf session-end
+  check "a scheduled run adds no row"      [ "$(rows)" -eq 0 ]
+  check "and its mark is spent"            [ ! -e "$SB/state/marks/$SID" ]
+  printf '%s\n' "$ago" > "$SB/state/marks/$SID"
+  printf '%s\n' '{"type":"user","turnOrigin":"user","message":{"content":"hi"}}' \
+    > "$SB/home/.claude/projects/-sb/$SID.jsonl"
+  mf session-end
+  check "a chat a person started still logs its row" [ "$(rows)" -eq 1 ]
+  end
+fi
+
 # #46 (W-12) · the NEXT column was cut at 42 characters, mid-word. It follows the terminal's
 # width and cuts at a word with an ellipsis; off a terminal nothing is cut.
 if begin "brief: NEXT column"; then
