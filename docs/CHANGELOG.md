@@ -4,6 +4,8 @@ Newest first.
 
 ## Unreleased
 
+- **Recommended first shows three, not two** (the maintainer, 2026-12-10). Three projects in front at once, and the brief cut the third off. 391 checks, all passing.
+
 ## v0.1.13 — 2026-11-16
 
 **A hotfix found in daily use: a chat left open for days lost its start.** 391 checks (was 388), all passing, 1 could not look on Linux (the PowerShell wrapper). Warnings: 0 (no linter in this repo; nothing new).

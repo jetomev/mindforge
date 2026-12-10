@@ -432,7 +432,7 @@ full() {
       { w = (rank[$1] ? rank[$1] : 0) * 10 + $3;
         if ($4 ~ /^blocks:/) w += 2; if ($4 ~ /^waits:/) w -= 5;
         print w"\t"$1"\t"$2"\t"$4 }' <(queue_lines) \
-    | sort -rn | head -2 \
+    | sort -rn | head -3 \
     | while IFS=$'\t' read -r i p n b; do
         printf '  %s%s%s — %s\n' "$B" "$p" "$O" "$n"
         case "$b" in
