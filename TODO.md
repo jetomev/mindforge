@@ -1,6 +1,6 @@
 # mindForge — the list
 
-**Current release: v0.1.14** (11 Dec 2026) — rooms: many chats at once, one project each (P1–P7). **AUR: 0.1.14-1 waits for his test** (part A of the 20261211 matrix). Before: v0.1.13 (16 Nov 2026, F-2 #77; AUR 0.1.13-1 `e2998bf` after his test); v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
+**Current release: v0.1.14** (11 Dec 2026) — rooms: many chats at once, one project each (P1–P7). **AUR: 0.1.14-1 pushed (`ad170c2`) after his test passed** (A1–A6, 2026-12-11). Before: v0.1.13 (16 Nov 2026, F-2 #77; AUR 0.1.13-1 `e2998bf` after his test); v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
 **Tests:** `bash testing/run-tests.sh`, 422 checks, all passing, 1 could not look on Linux (11 Dec 2026, v0.1.14). **Release with `bash scripts/release.sh X.Y.Z`** after the docs commit. **His test of the installed package:** `bash scripts/test-installed.sh`.
 mindForge is the start-of-session briefing and end-of-session record for working with an AI companion. It tells each new session what happened last time and what is still open, so nothing depends on one conversation remembering.
 
@@ -19,7 +19,7 @@ mindForge is the start-of-session briefing and end-of-session record for working
 - [x] 422 checks, all passing, 1 could not look on Linux; 20 of 28 new ones failed on 0.1.13 first
 - [ ] Prove in a real chat that the app passes the chat's folder to the hooks (if not, chats fall back to the old whole briefing)
 - [x] Released v0.1.14 (2026-12-11)
-- [ ] AUR 0.1.14-1 after the maintainer's test (part A of the matrix)
+- [x] AUR 0.1.14-1 pushed `ad170c2` after the maintainer's test passed (A1–A6)
 
 ---
 ## 2026-11-12 · F-2: an open chat keeps its start mark (v0.1.13, released 2026-11-16)
