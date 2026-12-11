@@ -67,6 +67,7 @@ mf() {
     MINDFORGE_MEMORY="${SB_MEM-$SB/mem}" CLAUDE_CODE_SESSION_ID="$SID" \
     SB_GH_STATE="${SB_GH_STATE:-}" SB_GH_SLEEP="${SB_GH_SLEEP:-}" MINDFORGE_VAULT="${SB_VAULT:-}" \
     ${MINDFORGE_TONE:+MINDFORGE_TONE="$MINDFORGE_TONE"} \
+    ${SB_PROJDIR:+CLAUDE_PROJECT_DIR="$SB_PROJDIR"} ${MINDFORGE_TURN_NOTE:+MINDFORGE_TURN_NOTE="$MINDFORGE_TURN_NOTE"} \
     ${COLUMNS:+COLUMNS="$COLUMNS"} \
     MINDFORGE_CHIME="${MINDFORGE_CHIME:-/nonexistent-chime}" MINDFORGE_CHIME_PLAYER="${MINDFORGE_CHIME_PLAYER:-}" \
     bash "$MF" "$@"
@@ -1485,6 +1486,80 @@ if begin "hazards (#25)"; then
   check "only HAZARD: lines"                   bash -c '! grep -q "Not a hazard" <<<"$1"' _ "$out"
   check "a word that does not match: none, said" grep -q 'hazards: none written in alpha for: nginx' <<<"$(mf hazards alpha nginx)"
   check "the project brief shows them"         grep -A1 '^Hazards' <<<"$(mf alpha)" | grep -q 'ufw-docker'
+  end
+fi
+
+# 0.1.14 · Rooms: many chats at once, one project each (P1 P2 P4 P5 P6 P7).
+# A chat's hooks run in its own folder; the folder decides what it is shown.
+if begin "rooms (0.1.14)"; then
+  make_repo alpha; make_repo beta; status_script alpha; status_script beta
+  printf 'alpha\tgo live\t3\tno\t-\nbeta\tship it\t2\tno\t-\n' > "$SB/state/queue.md"
+  mf active "$SB/projects/beta" >/dev/null          # the machine-wide pointer says beta
+  out=$(SB_PROJDIR="$SB/projects/alpha" mf active)
+  check "P1 the board is the chat's own project, not the pointer's" cond 'grep -q "status of alpha" <<<"$out" && ! grep -q "status of beta" <<<"$out"'
+  check "P4 shown once: no repeat-after-every-step instruction" cond 'grep -q "Do not repeat it after every step" <<<"$out" && ! grep -q "again after every step" <<<"$out"'
+  mkdir -p "$SB/home/elsewhere"
+  check "P1 a folder in no project: no banner at all" [ -z "$(SB_PROJDIR="$SB/home/elsewhere" mf active)" ]
+  out=$(mf active)
+  check "P1 outside a chat's folder the pointer still works" grep -q 'status of beta' <<<"$out"
+  out=$(SB_PROJDIR="$SB/projects/alpha" mf session-start)
+  check "P1 the start briefing names the chat's project" grep -q "alpha (this chat's project)" <<<"$out"
+  check "P1 it points at the full brief for the rest" grep -q 'mindforge brief alpha' <<<"$out"
+  check "P1 it does not list other projects' git" bash -c '! grep -q "repos clean" <<<"$1"' _ "$out"
+  out=$(mf session-start)
+  check "P3 a chat outside every project still gets the whole briefing" grep -q 'short brief: the Projects table' <<<"$out"
+  # P2 · one in-flight note per project in a chat; the shell keeps the shared one
+  SB_PROJDIR="$SB/projects/alpha" mf wip "alpha half done" >/dev/null
+  SB_PROJDIR="$SB/projects/beta" mf wip "beta half done" >/dev/null
+  check "P2 two rooms' notes do not overwrite each other" cond 'grep -q "alpha half done" "$SB/state/wip/alpha.md" && grep -q "beta half done" "$SB/state/wip/beta.md"'
+  check "P2 each room reads its own note" cond '[ "$(SB_PROJDIR="$SB/projects/alpha" mf wip | cut -f2)" = "alpha half done" ]'
+  check "P2 the full brief lists every room's note" cond 'out=$(mf brief); grep -q "(alpha)" <<<"$out" && grep -q "(beta)" <<<"$out"'
+  # P2 · another live chat in the same repo is named
+  mkdir -p "$SB/state/mark-dirs" "$SB/home/.claude/projects/x"
+  git -C "$SB/projects/alpha" rev-parse --show-toplevel > "$SB/state/mark-dirs/other-chat"
+  printf '%s\t%s\n' "$(date +%F)" "$(date +%H:%M)" > "$SB/state/marks/other-chat"
+  : > "$SB/home/.claude/projects/x/other-chat.jsonl"
+  out=$(SB_PROJDIR="$SB/projects/alpha" mf session-start)
+  check "P2 a second live chat in the repo: commit only your files" grep -q '1 other chat(s) are working in this repo' <<<"$out"
+  out=$(SB_PROJDIR="$SB/projects/beta" mf session-start)
+  check "P2 a chat in another repo is not warned" bash -c '! grep -q "other chat(s)" <<<"$1"' _ "$out"
+  # P2 · writers take turns: two wraps at once both land
+  ( SID=w1 now_mark; SID=w2 now_mark )
+  ( SID=w1; mf wrap "alpha one" "b" >/dev/null ) & ( SID=w2; mf wrap "beta two" "b" >/dev/null ) & wait
+  check "P2 two wraps at the same moment: both rows kept" cond 'grep -q "alpha one" "$SB/state/sessions.log" && grep -q "beta two" "$SB/state/sessions.log"'
+  # P5 · the status list
+  printf '# TODO\n- [ ] write the page\n- [ ] the logo (waiting for the maintainer)\n- [~] the build\n- [x] old thing 2020-01-01\n- [x] shipped %s\n' "$(date +%F)" > "$SB/projects/alpha/TODO.md"
+  out=$(mf brief alpha --status)
+  check "P5 open: pending"                     grep -qx -- '- write the page: pending' <<<"$out"
+  check "P5 waiting for: says who"             grep -q -- 'logo (waiting for the maintainer): waiting for the maintainer$' <<<"$out"
+  check "P5 [~]: ongoing"                      grep -qx -- '- the build: ongoing' <<<"$out"
+  check "P5 done today only"                   cond 'grep -q "shipped .*: done$" <<<"$out" && ! grep -q "old thing" <<<"$out"'
+  check "P5 --mine finds the chat's project"   cond '[ "$(SB_PROJDIR="$SB/projects/alpha" mf brief --mine --status)" = "$out" ]'
+  check "P5 a bad option after a project is refused" cond '! mf brief alpha --bogus >/dev/null 2>&1'
+  end
+fi
+
+if begin "rooms: rot once a day (0.1.14)"; then
+  make_repo alpha; make_repo beta
+  for r in alpha beta; do echo two > "$SB/projects/$r/f"; git -C "$SB/projects/$r" -c user.name=t -c user.email=t@t commit -qam two; done
+  printf 'alpha\tgo live\t3\tno\t-\nbeta\tship it\t2\tno\t-\n' > "$SB/state/queue.md"
+  out=$(mf rot --project alpha)
+  check "P6 the project's own finding is shown" grep -q 'alpha' <<<"$out"
+  check "P6 other projects' are only counted" cond '! grep -q "beta" <<<"$out" && grep -q "in other projects: mindforge rot" <<<"$out"'
+  second=$(mf rot --project alpha)
+  check "P6 the second time today: counted, not repeated" cond 'grep -q "shown in full earlier today" <<<"$second" && ! grep -q "alpha has" <<<"$second"'
+  check "P6 another project still sees its own in full" grep -q 'beta' <<<"$(mf rot --project beta)"
+  check "P3 plain rot still shows every project" grep -q 'beta' <<<"$(mf rot)"
+  end
+fi
+
+if begin "rooms: the turn note (0.1.14)"; then
+  out=$(printf '{"prompt":"hello","session_id":"s1"}' | mf heard)
+  check "P7 default: the note is still added"  grep -q 'mindforge turn note' <<<"$out"
+  out=$(printf '{"prompt":"hello","session_id":"s1"}' | MINDFORGE_TURN_NOTE=catch mf heard)
+  check "P7 catch: a quiet turn adds nothing"  [ -z "$out" ]
+  out=$(printf '{"prompt":"I never asked for that","session_id":"s1"}' | MINDFORGE_TURN_NOTE=catch mf heard)
+  check "P7 catch: a correction still gets the note and the catch" cond 'grep -q "mindforge turn note" <<<"$out" && grep -q "reads as a correction" <<<"$out"'
   end
 fi
 

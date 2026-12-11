@@ -18,7 +18,7 @@ cannot be forgotten because it does not depend on remembering.
 > Windows laptop running Git Bash, has used it since mid-September and found
 > fourteen defects of its own; with 0.1.9 every one has a fix, and the
 > Windows-only ones wait for that laptop's next run to be proven there. Its
-> **automated test suite** has 391 checks. Every check it makes
+> **automated test suite** has 422 checks. Every check it makes
 > answers yes, no, or *could not look* — never two answers where three are
 true. Still: one user, and we publish early and say so.
 
@@ -81,7 +81,8 @@ One command per turn - intro, command, expected result, then stop.
 | `mindforge <project>` · `mindforge brief <project>` | **one project's brief** (0.1.10): its git state, the last session that named it, its queue line, its own `scripts/status.sh` (or its `TODO.md`'s open items), its hazards, the rot findings that name it, and one recommendation. Any case; a queue name or a folder name; an unknown name lists the known ones |
 | `mindforge wrap "<focus>" "<b1>\|<b2>"` | deliberate closeout that measures: uncommitted, unpushed, no remote, stale `TODO.md` — and says **clean** or **NOT clean**. Run it again in the same session to correct it |
 | `mindforge wrap --previous "<focus>" "<b1>\|<b2>"` | close the last session that ended without a wrap, keeping its own times |
-| `mindforge wip "<note>"` | leave an in-flight note for the next session — `--show`, `--clear` |
+| `mindforge brief <project> --status` · `mindforge brief --mine [--status]` | **a status list** (0.1.14): the project's `TODO.md`, one line each, pending / ongoing / waiting for <who> / done today. `--mine` is the project of the folder the chat runs in |
+| `mindforge wip "<note>"` | leave an in-flight note for the next session — `--show`, `--clear`. Inside a chat it is that project's own note (0.1.14), so chats running at once do not overwrite each other |
 | `mindforge drift "<what slipped>"` | log a drift observation with a timestamp |
 | `mindforge rot [--timings]` | the silent-failure checks, on their own; `--timings` says how long each rule took (0.1.9) |
 | `mindforge scrub --vault \| <file>...` | **scoped names where they do not belong** (0.1.10): every term in your private `scope.txt` is allowed only under the paths listed with it. `wrap` runs it over the vault notes changed in the session — the vault has no commits, so the commit scrub never saw it |
@@ -347,7 +348,7 @@ corrections kept coming; since 0.1.11 `heard` logs a correction as it is typed,
 but that is days old, so drift instrumentation is a designed mechanism, not a
 proven result. The memory guard (`memcheck`) passed its first installed trial
 on 2026-11-09; one trial is not a track record. One user, one
-assistant. The **automated suite** (`bash testing/run-tests.sh`, 391 checks)
+assistant. The **automated suite** (`bash testing/run-tests.sh`, 422 checks)
 covers the closeout, the queue, session start, the headline, the scrub hook,
 the release script, R11, the tie alert, the chime, the active project, one repo
 seen under two spellings of its path, the hooks command, the Windows memory

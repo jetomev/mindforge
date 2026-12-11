@@ -362,6 +362,12 @@ full() {
     printf '%sIn flight%s · %s\n' "$Y" "$O" "$(cut -f1 "$STATE/wip.md")"
     printf '  %s\n\n' "$(cut -f2 "$STATE/wip.md")"
   fi
+  local wpf
+  for wpf in "$STATE"/wip/*.md; do
+    [ -r "$wpf" ] || continue
+    printf '%sIn flight%s (%s) · %s\n' "$Y" "$O" "$(basename "$wpf" .md)" "$(cut -f1 "$wpf")"
+    printf '  %s\n\n' "$(cut -f2 "$wpf")"
+  done
 
   printf '%sProjects%s\n' "$B" "$O"
   # F-20 · A missing queue.md leaked a raw shell error into the middle of this
@@ -985,6 +991,9 @@ rot_checks() {
 # Persist findings so "still broken" can be distinguished from "new today".
 # Three sessions in a row promotes a finding to the top of the brief.
 rot() {
+  # P6 (0.1.14) · rot --project <name>: every finding is still logged, only the
+  # project's own are shown, each in full once a day, then counted.
+  local only="" ; [ "${1:-}" = "--project" ] && only="${2:-}"
   local log="$STATE/rot.log" today; today=$(date +%F)
   local t0; [ -n "${MF_TIMINGS:-}" ] && t0=$(now_ms)
   prefetch_refs
@@ -1003,6 +1012,20 @@ rot() {
   if [ -z "$found" ]; then
     printf '  %snothing rotting%s\n' "$G" "$O"; return 0
   fi
+  local shown_file="" hidden=0 elsewhere=0
+  if [ -n "$only" ]; then
+    local all_n; all_n=$(grep -c . <<<"$found")
+    found=$(rot_filter "$only" <<<"$found")
+    elsewhere=$(( all_n - $(grep -c . <<<"$found") ))
+    shown_file="$STATE/rot-shown/$today-$(printf '%s' "$only" | tr -c 'A-Za-z0-9._-' '_')"
+    mkdir -p "$STATE/rot-shown" 2>/dev/null
+    find "$STATE/rot-shown" -type f -mtime +2 -delete 2>/dev/null
+    if [ -z "$found" ]; then
+      printf '  %snothing rotting in %s%s' "$G" "$only" "$O"
+      [ $elsewhere -gt 0 ] && printf ' %s(%d in other projects: mindforge rot)%s' "$D" "$elsewhere" "$O"
+      echo; return 0
+    fi
+  fi
   # Count the DISTINCT days each finding has appeared, by its key, not its text.
   # The text carries numbers that move ("15 unpushed", then 17, then 18) and
   # lists that change (R7's file names), so an exact-text count never reached
@@ -1014,8 +1037,12 @@ rot() {
     function key(c, m) { sub(/: .*/, "", m); gsub(/[0-9]+/, "N", m); return c "\t" m }
     { k = key($2, $3); if (!((k, $1) in seen)) { seen[k, $1] = 1; n[k]++ } }
     END { for (k in n) print n[k] "\t" k }' "$log" 2>/dev/null)
-  printf '%s\n' "$found" | while IFS=$'\t' read -r code msg; do
+  while IFS=$'\t' read -r code msg; do
     local k seen; k=$(printf '%s\t%s' "$code" "$msg" | awk -F'\t' '{ m = $2; sub(/: .*/, "", m); gsub(/[0-9]+/, "N", m); print $1 "\t" m }')
+    if [ -n "$shown_file" ]; then
+      if grep -qxF -- "$k" "$shown_file" 2>/dev/null; then hidden=$((hidden+1)); continue; fi
+      printf '%s\n' "$k" >> "$shown_file" 2>/dev/null
+    fi
     seen=$(awk -F'\t' -v c="${k%%$'\t'*}" -v m="${k#*$'\t'}" '$2 == c && $3 == m { print $1; exit }' <<<"$days_by_key")
     seen=${seen:-0}
     if [ "$seen" -ge 3 ]; then
@@ -1023,7 +1050,10 @@ rot() {
     else
       printf '  %s%s%s  %s\n' "$Y" "$code" "$O" "$msg"
     fi
-  done
+  done < <(printf '%s\n' "$found")
+  [ $hidden -gt 0 ] && printf '  %s+ %d finding(s) shown in full earlier today: mindforge brief %s%s\n' "$D" "$hidden" "$only" "$O"
+  [ $elsewhere -gt 0 ] && printf '  %s(%d in other projects: mindforge rot)%s\n' "$D" "$elsewhere" "$O"
+  return 0
 }
 
 # ---------------------------------------------------------------- closeout --
@@ -1077,6 +1107,10 @@ sweep_marks() {
     fi
     rm -f -- "$m"
   done < <(find "$MARKS" -maxdepth 1 -type f -mmin "+$ttl" 2>/dev/null)
+  local f
+  for f in "$STATE"/mark-dirs/*; do
+    [ -f "$f" ] && [ ! -e "$MARKS/${f##*/}" ] && rm -f -- "$f"
+  done
   return 0
 }
 
@@ -1113,6 +1147,12 @@ session_start() {
   sweep_marks
   printf '%s\t%s\n' "$(date +%F)" "$(date +%H:%M)" > "$(own_mark)"
   notify_headline
+  # P1 (0.1.14) · a chat in a project's folder gets that project only; a chat
+  # anywhere else gets the whole briefing, as before.
+  local here
+  if in_session && here=$(here_project); then
+    session_start_project "$here"; return 0
+  fi
   # SessionStart stdout goes into the assistant's CONTEXT, not to the screen.
   # F-26 (removed 2026-10-19) · There used to be a coloured copy written to
   # /dev/tty here. In seven weeks it never appeared, in Desktop or in a
@@ -1176,8 +1216,12 @@ log_row() {
   else start_d=$(date +%F); start_t=$(date +%H:%M); fi
   can_write "$STATE/sessions.log" || { log_unwritable; return 1; }
   LOGGED_END=$(date +%H:%M)
+  lock_take sessions
   printf '%s\t%s\t%s\t%s\t%s\t%s%s\n' \
     "$start_d" "$start_t" "$LOGGED_END" "$1" "$2" "$3" "${5:+$'\t'$5}" >> "$STATE/sessions.log"
+  local rc=$?
+  lock_drop
+  return $rc
 }
 
 # Replace the LAST row whose date, start, end and kind match with <new row>.
@@ -1188,6 +1232,15 @@ log_row() {
 replace_row() {
   local log="$STATE/sessions.log" tmp rc
   can_write "$log" && [ -w "$STATE" ] || { log_unwritable; return 1; }
+  # P2 (0.1.14) · read, rewrite and move under the same lock log_row takes, so a
+  # row another chat appends in between is not lost.
+  lock_take sessions
+  replace_row_locked "$@"; rc=$?
+  lock_drop
+  return $rc
+}
+replace_row_locked() {
+  local log="$STATE/sessions.log" tmp rc
   tmp=$(mktemp "$STATE/.sessions.XXXXXX") || { log_unwritable; return 1; }
   # Values go in through the environment: awk -v would rewrite any backslash
   # in a focus or bullet.
@@ -1352,7 +1405,13 @@ wrap_checks() {
       fi
     fi
   fi
-  [ -r "$STATE/wip.md" ] && c_info "in-flight note cleared by this wrap: $(cut -f2 "$STATE/wip.md")"
+  # P2 (0.1.14) · another chat in the same repo: its half-done files are in this tree too.
+  local hr hg hn
+  if in_session && hr=$(here_project) && hg=$(governing_repo "${hr#*$'\t'}") && [ -n "$hg" ] && \
+     hn=$(other_rooms_here "$hg") && [ "$hn" -gt 0 ]; then
+    c_open "$hn other chat(s) are working in $(basename "$hg") right now -- commit only the files you changed (git add <file>), never git add -A or git add ."
+  fi
+  [ -r "$(wip_file)" ] && c_info "in-flight note cleared by this wrap: $(cut -f2 "$(wip_file)")"
   return 0
 }
 
@@ -1400,7 +1459,7 @@ wrap() {
     printf '%s  closeout NOT recorded -- nothing was cleared%s\n' "$R" "$O" >&2
     return 1
   fi
-  rm -f "$STATE/wip.md"          # wrapped work is no longer in flight
+  rm -f "$(wip_file)"          # wrapped work is no longer in flight
   # #37 · The banner follows the work. A focus that names a project with a
   # status script moves the pointer; one that names none leaves it alone.
   local ap
@@ -1548,21 +1607,23 @@ log_cmd() {
 # work that has been wrapped is by definition no longer in flight.
 wip() {
   case "${1:-}" in
-    --clear) rm -f "$STATE/wip.md"; echo "in-flight note cleared"; return 0 ;;
+    --clear) rm -f "$(wip_file)"; echo "in-flight note cleared"; return 0 ;;
     --)      shift ;;
     --show)  set -- ;;
     -*)      bad_option wip "$1" ;;
   esac
   local note="${*:-}"
   if [ -z "$note" ]; then
-    [ -r "$STATE/wip.md" ] && cat "$STATE/wip.md" || echo "nothing in flight"; return 0
+    [ -r "$(wip_file)" ] && cat "$(wip_file)" || echo "nothing in flight"; return 0
   fi
-  if ! can_write "$STATE/wip.md"; then
+  local wf; wf=$(wip_file)
+  case "$wf" in */wip/*) mkdir -p "$STATE/wip" 2>/dev/null ;; esac
+  if ! can_write "$wf"; then
     printf '%smindforge: cannot write %s -- note NOT stored%s\n' \
-      "$R" "$STATE/wip.md" "$O" >&2
+      "$R" "$wf" "$O" >&2
     return 1
   fi
-  printf '%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$note" > "$STATE/wip.md"
+  printf '%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$note" > "$wf"
   printf '%sin flight:%s %s\n' "$Y" "$O" "$note"
 }
 
@@ -1763,7 +1824,7 @@ heard() {
   local mode="${1:-}" text="${2:-}" code
   code=$(cat <<'PY'
 import json, os, re, sys, datetime
-mode, text, state, cfg, sid = sys.argv[1:6]
+mode, text, state, cfg, sid, turn_mode = sys.argv[1:7]
 PATTERNS = [
     r"\bi never asked\b", r"\bnever asked for\b",
     r"\bwe (already )?(discussed|talked about|agreed on|decided) (this|that)\b",
@@ -1858,11 +1919,16 @@ if hit:
         "guessing one. Log the cause with: mindforge drift \"<what misled you>\". "
         "If it is not a correction after all, carry on.")
 
+# P7 (0.1.14) · MINDFORGE_TURN_NOTE=catch: the note rides along only with a
+# caught slip or a correction; on a quiet turn nothing is added. The rules it
+# repeats are already loaded from the person's own files.
+if turn_mode == "catch" and len(parts) == 1:
+    sys.exit(0)
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                          "additionalContext": "\n".join(parts)}}))
 PY
 )
-  $py -c "$code" "$mode" "$text" "$STATE" "$HOME/.config/mindforge" "${SID:-}"
+  $py -c "$code" "$mode" "$text" "$STATE" "$HOME/.config/mindforge" "${SID:-}" "${MINDFORGE_TURN_NOTE:-always}"
 }
 
 # ── memcheck · a memory write, checked before it lands (0.1.11) ─────────────
@@ -2293,6 +2359,18 @@ active() {
              # person just picked this project, so the last wrap naming another is no disagreement.
              chosen=1 ;;
   esac
+  # P1 (0.1.14) · in a chat, the board is the chat's own project's, never the
+  # machine-wide pointer another chat's wrap moved. A chat in a folder with no
+  # board gets no banner at all.
+  if [ -z "$chosen" ] && in_session; then
+    local hr hd
+    if hr=$(here_project); then
+      hd=${hr#*$'\t'}
+      has_status "$hd" || return 0
+      active_banner; project_status "$hd"; return 0
+    fi
+    [ -n "${CLAUDE_PROJECT_DIR:-}" ] && return 0
+  fi
   p=$(active_path) || return 0            # no pointer: no banner, by design
   [ -d "$p" ] || { echo "active-project points at '$p', which does not exist"; return 0; }
   has_status "$p" || { echo "active project '$p' has no scripts/status.sh and no board"; return 0; }
@@ -2302,8 +2380,7 @@ active() {
     printf 'ACTIVE PROJECT DISAGREES: the pointer says %s, but the last wrapped session was about %s ("%s"). Say so, and ask which one before treating either as the project in play.\n' \
       "$(basename "$p")" "$(basename "$w")" "$f"
   fi
-  echo "ACTIVE PROJECT — render this to the person, they cannot see hook output."
-  echo "Standing instruction: show this summary and list again after every step, and keep TODO.md current."
+  active_banner
   project_status "$p"
 }
 
@@ -2496,8 +2573,7 @@ project_brief() {
   prefetch_refs
   local base found
   base=$(basename "$name")
-  found=$(R8_CACHE_ONLY=1 rot_checks | awk -F'\t' -v b="$base" -v n="$name" \
-           'index($2, " " n " ") || index($2, " " n ",") || index($2, " " b " ") || index($2, " " b ",") || index($2, " " b "/") || index($2, "for " n) || index($2, "for " b)')
+  found=$(R8_CACHE_ONLY=1 rot_checks | rot_filter "$name")
   if [ -n "$found" ]; then printf '%s\n' "$found" | while IFS=$'\t' read -r code msg; do printf '  %s%s%s  %s\n' "$Y" "$code" "$O" "$msg"; done
   else printf '  %snothing rotting here%s\n' "$G" "$O"; fi
   echo
@@ -2510,6 +2586,177 @@ project_brief() {
   elif [ -n "$next" ]; then printf '%s\n' "$next"
   else printf 'no queue line and nothing open in git -- add its line to queue.md\n'; fi
   return 0
+}
+
+# ── rooms · many chats at once (0.1.14: P1 P2 P4 P5 P6) ─────────────────────
+# The maintainer runs many chats at once, one per project ("rooms"). One
+# machine-wide pointer meant every room opened with the board of whichever
+# project was wrapped last, and one in-flight note meant the last room to write
+# it erased the others. A chat runs its hooks in its own folder
+# (CLAUDE_PROJECT_DIR, else the working folder), so that folder decides.
+# Plain `mindforge brief` from a shell still shows every project (P3).
+in_session() { [ -n "$SID" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ]; }
+
+# here_project -> "<queue name>\t<dir>" for the known project holding the
+# chat's folder (the deepest one wins); status 1 when the folder is in none.
+HERE_CACHE=""
+here_project() {
+  if [ -n "$HERE_CACHE" ]; then [ "$HERE_CACHE" = "-" ] && return 1; printf '%s' "$HERE_CACHE"; return 0; fi
+  local h q d best="" bestlen=0
+  h=$(canon_dir "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null)
+  if [ -n "$h" ]; then
+    while IFS=$'\t' read -r q d; do
+      [ -n "$d" ] || continue
+      case "$h/" in "$d"/*) [ ${#d} -gt $bestlen ] && { best="$q"$'\t'"$d"; bestlen=${#d}; } ;; esac
+    done < <(known_projects)
+  fi
+  if [ -n "$best" ]; then HERE_CACHE="$best"; printf '%s' "$best"; return 0; fi
+  HERE_CACHE="-"; return 1
+}
+here_name() { local r="$1" q; q=${r%%$'\t'*}; printf '%s' "${q:-$(basename "${r#*$'\t'}")}"; }
+
+# The in-flight note: one per project inside a chat, the shared one elsewhere.
+wip_file() {
+  local r n
+  if in_session && r=$(here_project); then
+    n=$(here_name "$r" | tr -c 'A-Za-z0-9._-' '_')
+    printf '%s/wip/%s.md' "$STATE" "$n"
+  else
+    printf '%s/wip.md' "$STATE"
+  fi
+}
+
+# lock_take <name> / lock_drop: writers of a shared file take turns. Waits up
+# to 10 s; with no flock (Git Bash) or no writable state it carries on as before.
+MF_LOCK_FD=""
+lock_take() {
+  command -v flock >/dev/null 2>&1 || return 0
+  can_write "$STATE/.lock-$1" || return 0
+  exec {MF_LOCK_FD}>"$STATE/.lock-$1" || { MF_LOCK_FD=""; return 0; }
+  flock -w 10 "$MF_LOCK_FD" 2>/dev/null || true
+}
+lock_drop() { [ -n "$MF_LOCK_FD" ] && exec {MF_LOCK_FD}>&-; MF_LOCK_FD=""; return 0; }
+
+# other_rooms_here <repo>: live chats, other than this one, started in <repo>.
+# Live = its mark is there and its transcript was written in the last hour.
+other_rooms_here() {
+  local g="$1" f id n=0
+  for f in "$STATE"/mark-dirs/*; do
+    [ -f "$f" ] || continue; id=${f##*/}
+    [ "$id" = "$SID" ] && continue
+    [ "$(head -1 "$f" 2>/dev/null)" = "$g" ] || continue
+    [ -r "$MARKS/$id" ] || continue
+    [ -d "$CLAUDE_DIR/projects" ] && \
+      [ -n "$(find "$CLAUDE_DIR/projects" -mindepth 2 -maxdepth 2 -name "$id.jsonl" -mmin -60 -print -quit 2>/dev/null)" ] || continue
+    n=$((n+1))
+  done
+  printf '%s' "$n"
+}
+
+# rot_filter <name>: the rot findings (code TAB message on stdin) that name it.
+rot_filter() {
+  local n="$1" b; b=$(basename "$1")
+  awk -F'\t' -v b="$b" -v n="$n" \
+    'index($2, " " n " ") || index($2, " " n ",") || index($2, " " b " ") || index($2, " " b ",") || index($2, " " b "/") || index($2, "for " n) || index($2, "for " b) || index($2, n " ") == 1 || index($2, b " ") == 1 || index($2, n ":") == 1 || index($2, b ":") == 1'
+}
+
+# P4 · shown once, at the start; the room's own to-do list does the job after.
+active_banner() {
+  echo "ACTIVE PROJECT — render this to the person once, now; they cannot see hook output."
+  echo "Do not repeat it after every step: the room's own to-do list carries the work from here. Keep TODO.md current."
+}
+
+session_start_project() {
+  local r="$1" d name g L W7 c a last st=""
+  d=${r#*$'\t'}; name=$(here_name "$r"); g=$(governing_repo "$d")
+  [ -n "$SID" ] && [ -n "$g" ] && mkdir -p "$STATE/mark-dirs" 2>/dev/null && printf '%s\n' "$g" > "$STATE/mark-dirs/$SID" 2>/dev/null
+  echo "<session-briefing>"
+  printf '%s%s%s · %s · %s (this chat'"'"'s project)\n' "$B" "$(date '+%a %Y-%m-%d')" "$O" "$(date '+%H:%M')" "$name"
+  local hk; hk=$(hooks_missing); case $? in
+    1) printf '%shooks: %s -- the briefing and the closeout floor will not run by themselves; see README, Install%s\n' "$R" "$hk" "$O" ;;
+    2) printf '%shooks: could not check -- %s%s\n' "$R" "$hk" "$O" ;;
+  esac
+  L=$(grep -v '^#' "$STATE/sessions.log" 2>/dev/null | awk -F'\t' -v b="$(basename "${name,,}")" \
+      'tolower($4) ~ ("(^|[^a-z0-9])" b "([^a-z0-9]|$)") { l = $0 } END { print l }')
+  if [ -n "$L" ]; then
+    printf 'last session on it: %s (%s–%s) — %s\n' "$(cut -f1 <<<"$L")" "$(cut -f2 <<<"$L")" "$(cut -f3 <<<"$L")" "$(cut -f4 <<<"$L")"
+    W7=$(cut -sf7 <<<"$L" | tr ';' '\n' | sed 's/^ *//' | grep -iF -- "$(basename "$name")" | paste -sd ';' | sed 's/;/; /g')
+    [ -n "$W7" ] && printf '  %s! open at that wrap: %s%s\n' "$Y" "$W7" "$O"
+  else
+    printf '%slast session on it: none in the log names it%s\n' "$D" "$O"
+  fi
+  if [ -n "$g" ]; then
+    last=$(git -C "$g" log -1 --format=%cs 2>/dev/null)
+    if c=$(repo_dirty_count "$g"); then
+      [ "$c" -gt 0 ] && st="${Y}$c uncommitted${O}" || st="${G}clean${O}"
+    else st="${R}status unknown${O}"; fi
+    if ! repo_has_remote "$g"; then st="$st · ${Y}no remote${O}"
+    elif a=$(repo_ahead "$g"); then [ "$a" -gt 0 ] && st="$st · ${Y}$a unpushed${O}"
+    else st="$st · ${R}no upstream${O}"; fi
+    printf 'git: %s · last commit %s\n' "$st" "${last:--}"
+    local others; others=$(other_rooms_here "$g")
+    [ "${others:-0}" -gt 0 ] && printf '%s! %s other chat(s) are working in this repo right now: commit only the files you changed (git add <file>), never git add -A or git add .%s\n' "$Y" "$others" "$O"
+  else
+    printf '%sgit: not a repo%s\n' "$D" "$O"
+  fi
+  local wf; wf=$(wip_file)
+  [ -r "$wf" ] && printf '%sin flight%s (%s): %s\n' "$Y" "$O" "$(cut -f1 "$wf")" "$(cut -f2 "$wf" | cut -c1-900)"
+  if [ -r "$STATE/persona.txt" ]; then
+    local sc; sc=$(grep -vE '^[[:space:]]*(#|$)' "$STATE/persona.txt" 2>/dev/null | head -1)
+    [ -n "$sc" ] && printf '%sscope:%s %s\n' "$D" "$O" "$sc"
+  fi
+  always_rules
+  echo "short brief, this project only: the rest is in \`mindforge brief $name\`; every project in \`mindforge brief\`"
+  echo "rot check (R1-R12), $name only:"
+  rot --project "$name"
+  echo "</session-briefing>"
+  cat <<DIRECTIVE
+INSTRUCTION: open your first reply with the briefing above, rendered for the
+user -- they cannot see hook output. It is already accurate; do not re-derive
+it with tool calls. Name every rot-check finding in it. Then answer what they
+actually asked. It covers this chat's project ($name) only; other projects are
+not this chat's business unless the person brings them up. When they ask for
+the brief or status, run \`mindforge brief $name\`; \`mindforge brief\` is the
+whole picture.
+DIRECTIVE
+}
+
+# P5 · `brief <project> --status`: TODO.md as the status list the Chief of
+# Staff asks for. An open box is pending; "(ongoing)" or "in progress" in the
+# line, or a [~] box, is ongoing; "waiting for <who>" says so; a ticked box is
+# listed as done only when it carries today's date.
+todo_status() {
+  local r d
+  r=$(resolve_project "$1") || { project_brief "$1"; return 2; }
+  d=${r#*$'\t'}
+  if [ ! -r "$d/TODO.md" ]; then printf 'no TODO.md in %s -- no list to show\n' "$d"; return 1; fi
+  tr -d '\r' < "$d/TODO.md" | awk -v today="$(date +%F)" '
+    /^[[:space:]]*- \[[ xX~]\]/ {
+      box = substr($0, index($0, "[") + 1, 1); t = $0
+      sub(/^[[:space:]]*- \[.\][[:space:]]*/, "", t); gsub(/\*\*/, "", t); lt = tolower(t)
+      if (box == "x" || box == "X") { if (!index(t, today)) next; st = "done" }
+      else if (box == "~" || lt ~ /\(ongoing\)|in progress/) st = "ongoing"
+      else if (match(lt, /waiting (for|on) [^)]*/)) { st = substr(t, RSTART, RLENGTH); sub(/[ .,;:]+$/, "", st); sub(/ on /, " for ", st); st = tolower(substr(st, 1, 11)) substr(st, 12) }
+      else st = "pending"
+      if (length(t) > 140) t = substr(t, 1, 137) "..."
+      print "- " t ": " st; n++
+    }
+    END { if (!n) print "nothing open, nothing done today" }'
+}
+
+# `brief --mine [--status]`: the project of the folder this chat runs in.
+mine_brief() {
+  local r name
+  if ! r=$(here_project); then
+    printf 'mindforge: %s is in no project I know -- `mindforge brief` shows them all\n' "${CLAUDE_PROJECT_DIR:-$PWD}" >&2
+    return 2
+  fi
+  name=$(here_name "$r")
+  case "${1:-}" in
+    "") project_brief "$name" ;;
+    --status) todo_status "$name" ;;
+    *) bad_option brief "$1" ;;
+  esac
 }
 
 # ── hooks · install them by hand, check them by machine (0.1.9, #19) ────────
@@ -2601,9 +2848,11 @@ usage:
                                          (again in the same session: corrects it)
   mindforge wrap --previous "<focus>" "<b1>|<b2>"
                                          close the last session that ended unwrapped
+  mindforge brief <project> --status     its TODO.md as a status list: pending / ongoing / waiting for <who> / done
+  mindforge brief --mine [--status]      the project of the folder this chat runs in
   mindforge drift "<what slipped>"       log a drift observation
   mindforge log [--drop-last]            recent rows / remove the last (backup kept)
-  mindforge rot                          the silent-failure checks
+  mindforge rot [--project <name>]       the silent-failure checks (--project: its own, each in full once a day)
   mindforge tone [--check <file>]        the tie alert (a Stop hook; --check reads a file)
   mindforge heard [--check "<text>"]     before each reply: the turn note + the correction catcher
                                          (a UserPromptSubmit hook; --check tests one message)
@@ -2633,19 +2882,25 @@ case "${1:-brief}" in
          case "${2:-}" in
            "") full ;;
            --headline) headline ;;
+           --mine) mine_brief "${3:-}" ;;
            -*) bad_option brief "$2" ;;
-           *) project_brief "$2" ;;
+           *) case "${3:-}" in
+                "") project_brief "$2" ;;
+                --status) todo_status "$2" ;;
+                *) bad_option brief "$3" ;;
+              esac ;;
          esac ;;
   wip)           shift; wip "$@" ;;
   rot)           case "${2:-}" in
                    "") ;;
+                   --project) [ -n "${3:-}" ] || bad_option rot "$2" ;;
                    --timings) export MF_TIMINGS=1 ;;
                    *) bad_option rot "$2" ;;
                  esac
                  [ -n "${MF_TIMINGS:-}" ] && t_all=$(now_ms)
                  prime_repos
                  [ -n "${MF_TIMINGS:-}" ] && printf 'timing\t%-9s %6d ms\n' "repo list" $(( $(now_ms) - t_all )) >&2
-                 rot
+                 if [ "${2:-}" = --project ]; then rot --project "$3"; else rot; fi
                  [ -n "${MF_TIMINGS:-}" ] && printf 'timing\t%-9s %6d ms\n' "total" $(( $(now_ms) - t_all )) >&2
                  true ;;
   tone)          shift; tone "$@" ;;

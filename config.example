@@ -43,3 +43,4 @@
 # $MINDFORGE_STATE/queue.md -- one next task per project, hand-written and
 # checked by R8 against the real tracker. Start from templates/queue.md.template.
 # A file saved with Windows line endings is read the same as any other.
+# MINDFORGE_TURN_NOTE="always"                 # always: the turn note on every message; catch: only with a caught slip or a correction

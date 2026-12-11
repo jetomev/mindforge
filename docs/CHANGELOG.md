@@ -4,6 +4,15 @@ Newest first.
 
 ## Unreleased
 
+- **Rooms: many chats at once, one project each** (the maintainer approved P1–P7, 2026-12-11). The maintainer runs many chats side by side, one per project. One machine-wide pointer meant every chat opened with the board of whichever project was wrapped last, and one in-flight note meant the last chat to write it erased the others. A chat's hooks run in its own folder (`CLAUDE_PROJECT_DIR`, else the working folder), and now that folder decides:
+  - **P1** the start briefing and the board are the chat's own project only (about 1 KB instead of about 5 KB). A chat in a folder with no board gets no banner. `mindforge brief --mine` asks for it mid-chat.
+  - **P2** one in-flight note per project (`state/wip/<project>.md`); writes to `sessions.log` take turns under `flock`, so a correction and an append at the same moment both land; a second live chat in the same repo is named at start and at wrap ("commit only the files you changed, never `git add -A`").
+  - **P3** plain `mindforge brief` and `mindforge rot` still show every project; a chat outside every project still gets the whole briefing.
+  - **P4** the banner is shown once; the "show it again after every step" line is gone.
+  - **P5** `mindforge brief <project> --status`: TODO.md as a status list, each line pending, ongoing, waiting for <who>, or done (today).
+  - **P6** `mindforge rot --project <name>`: only that project's findings, each in full once a day, then counted.
+  - **P7** `MINDFORGE_TURN_NOTE=catch`: the turn note rides along only with a caught slip or a correction. The default stays `always`.
+  422 checks (was 394), all passing; 20 of the 28 new ones failed on the old code first.
 - **A saved task's run is no longer a session (F-3).** An hourly scheduled task logged a "(not wrapped)" row every hour, and every chat's briefing then asked the maintainer what that "session" did. session-end now reads the run's transcript: when its first prompt came from a schedule (`"turnOrigin":"scheduled"`), the mark is spent and no row is written. A chat a person started still logs as before. 394 checks (was 391), all passing; the new ones failed on the old code first.
 - **Recommended first shows three, not two** (the maintainer, 2026-12-10). Three projects in front at once, and the brief cut the third off. 391 checks, all passing.
 
