@@ -4,6 +4,10 @@ Newest first.
 
 ## Unreleased
 
+## v0.1.14 — 2026-12-11
+
+**Rooms: many chats at once, one project each.** 422 checks (was 394), all passing, 1 could not look on Linux (the PowerShell wrapper). Warnings: 0 (no linter in this repo; nothing new). 0.1.14-1 goes to the AUR after the maintainer's local install test.
+
 - **Rooms: many chats at once, one project each** (the maintainer approved P1–P7, 2026-12-11). The maintainer runs many chats side by side, one per project. One machine-wide pointer meant every chat opened with the board of whichever project was wrapped last, and one in-flight note meant the last chat to write it erased the others. A chat's hooks run in its own folder (`CLAUDE_PROJECT_DIR`, else the working folder), and now that folder decides:
   - **P1** the start briefing and the board are the chat's own project only (about 1 KB instead of about 5 KB). A chat in a folder with no board gets no banner. `mindforge brief --mine` asks for it mid-chat.
   - **P2** one in-flight note per project (`state/wip/<project>.md`); writes to `sessions.log` take turns under `flock`, so a correction and an append at the same moment both land; a second live chat in the same repo is named at start and at wrap ("commit only the files you changed, never `git add -A`").

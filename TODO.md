@@ -1,13 +1,13 @@
 # mindForge — the list
 
-**Current release: v0.1.13** (16 Nov 2026) — hotfix F-2 (#77), a chat left open for days lost its start mark. **AUR: 0.1.13-1 pushed (`e2998bf`) after his test passed** (A1–A7). Before: v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
-**Tests:** `bash testing/run-tests.sh`, 422 checks, all passing, 1 could not look on Linux (11 Dec 2026, unreleased rooms work). **Release with `bash scripts/release.sh X.Y.Z`** after the docs commit. **His test of the installed package:** `bash scripts/test-installed.sh`.
+**Current release: v0.1.14** (11 Dec 2026) — rooms: many chats at once, one project each (P1–P7). **AUR: 0.1.14-1 waits for his test** (part A of the 20261211 matrix). Before: v0.1.13 (16 Nov 2026, F-2 #77; AUR 0.1.13-1 `e2998bf` after his test); v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
+**Tests:** `bash testing/run-tests.sh`, 422 checks, all passing, 1 could not look on Linux (11 Dec 2026, v0.1.14). **Release with `bash scripts/release.sh X.Y.Z`** after the docs commit. **His test of the installed package:** `bash scripts/test-installed.sh`.
 mindForge is the start-of-session briefing and end-of-session record for working with an AI companion. It tells each new session what happened last time and what is still open, so nothing depends on one conversation remembering.
 
 **Updated after every step.** The full story behind each item is in its GitHub issue.
 
 ---
-## 2026-12-11 · Rooms: many chats at once (P1–P7, approved by the maintainer; unreleased)
+## 2026-12-11 · Rooms: many chats at once (P1–P7, approved by the maintainer; v0.1.14)
 *From the token review of the same day: every chat opened with another project's board, and chats running at once could overwrite each other's notes.*
 - [x] P1 start briefing and board scoped to the chat's folder; `brief --mine`
 - [x] P2 in-flight note per project; `flock` on the session log; a second live chat in the same repo is named
@@ -18,7 +18,8 @@ mindForge is the start-of-session briefing and end-of-session record for working
 - [x] P7 `MINDFORGE_TURN_NOTE=catch`
 - [x] 422 checks, all passing, 1 could not look on Linux; 20 of 28 new ones failed on 0.1.13 first
 - [ ] Prove in a real chat that the app passes the chat's folder to the hooks (if not, chats fall back to the old whole briefing)
-- [ ] Release 0.1.14, then the AUR after the maintainer's test
+- [x] Released v0.1.14 (2026-12-11)
+- [ ] AUR 0.1.14-1 after the maintainer's test (part A of the matrix)
 
 ---
 ## 2026-11-12 · F-2: an open chat keeps its start mark (v0.1.13, released 2026-11-16)
