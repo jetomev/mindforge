@@ -2475,6 +2475,7 @@ known_projects() {
 resolve_project() {
   local want="${1,,}" q d hit=""
   while IFS=$'\t' read -r q d; do
+    [ -z "$d" ] && { d=$q; q=; }  # O8: a repo row with no queue name starts with a tab, which read drops
     [ -n "$d" ] || continue
     if [ -n "$q" ] && [ "${q,,}" = "$want" ]; then printf '%s\t%s' "$q" "$d"; return 0; fi
     [ -z "$hit" ] && { [ "$(basename "${d,,}")" = "$want" ] || { [ -n "$q" ] && [ "$(basename "${q,,}")" = "$want" ]; }; } && hit="$q"$'\t'"$d"
@@ -2515,7 +2516,7 @@ project_brief() {
   local r q d name g
   if ! r=$(resolve_project "$1"); then
     printf 'mindforge: "%s" is not a command or a project I know.\nKnown projects:\n' "$1" >&2
-    known_projects | while IFS=$'\t' read -r q d; do printf '  %s\n' "${q:-$(basename "$d")}"; done | sort -u >&2
+    known_projects | while IFS=$'\t' read -r q d; do [ -z "$d" ] && { d=$q; q=; }; printf '  %s\n' "${q:-$(basename "$d")}"; done | sort -u >&2
     return 2
   fi
   q=${r%%$'\t'*}; d=${r#*$'\t'}; name=${q:-$(basename "$d")}
@@ -2606,6 +2607,7 @@ here_project() {
   h=$(canon_dir "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null)
   if [ -n "$h" ]; then
     while IFS=$'\t' read -r q d; do
+      [ -z "$d" ] && { d=$q; q=; }  # O8: a repo row with no queue name starts with a tab, which read drops
       [ -n "$d" ] || continue
       case "$h/" in "$d"/*) [ ${#d} -gt $bestlen ] && { best="$q"$'\t'"$d"; bestlen=${#d}; } ;; esac
     done < <(known_projects)
