@@ -1539,6 +1539,22 @@ if begin "rooms (0.1.14)"; then
   end
 fi
 
+# 0.1.15 · O8 a repo with no queue row is still the chat's project; O9 "last session
+# on it" finds a wrap by the folder it ran in, not only by the words of its focus.
+if begin "rooms: no queue row, last session by folder (O8 O9)"; then
+  make_repo alpha; make_repo gamma
+  printf 'alpha\tgo live\t3\tno\t-\n' > "$SB/state/queue.md"     # gamma has no row
+  out=$(SB_PROJDIR="$SB/projects/gamma" mf session-start)
+  check "O8 a repo with no queue row gets its own briefing" grep -q "gamma (this chat's project)" <<<"$out"
+  check "O8 and not the whole briefing" bash -c '! grep -q "short brief: the Projects table" <<<"$1"' _ "$out"
+  SID=o9; SB_PROJDIR="$SB/projects/gamma" mf session-start >/dev/null
+  ( cd "$SB/projects/gamma" && SB_PROJDIR="$SB/projects/gamma" mf wrap "the room under another name" "b" >/dev/null )
+  SID=o9b; out=$(SB_PROJDIR="$SB/projects/gamma" mf session-start)
+  check "O9 a wrap that never names the folder is still its last session" grep -q "last session on it: .*the room under another name" <<<"$out"
+  check "O9 the folder is noted beside the log" grep -q "projects/gamma$" "$SB/state/session-dirs.log"
+  end
+fi
+
 if begin "rooms: rot once a day (0.1.14)"; then
   make_repo alpha; make_repo beta
   for r in alpha beta; do echo two > "$SB/projects/$r/f"; git -C "$SB/projects/$r" -c user.name=t -c user.email=t@t commit -qam two; done
