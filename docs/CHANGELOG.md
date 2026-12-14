@@ -4,6 +4,13 @@ Newest first.
 
 ## Unreleased
 
+## v0.1.15 — 2026-12-13
+
+**Rooms, two fixes found in daily use.** 426 checks (was 422), all passing, 1 could not look on Linux (the PowerShell wrapper). Warnings: 0 (no linter in this repo; nothing new). 0.1.15-1 goes to the AUR after the maintainer's local install test.
+
+- **A repo with no queue row gets its own briefing (#81).** A chat in such a repo got every project's briefing. `known_projects` prints it as `<tab><folder>`, and `read` with a tab separator drops the leading tab, so the folder landed in the wrong field and never matched. Where the folder comes back empty, the one field read is the folder. 2 new checks, seen failing on 0.1.14 first.
+- **"Last session on it" finds a wrap by its folder (#82).** The line looked for the project's folder name in the focus text, so a room that wraps under its own name never matched and an older row won. `wrap` now notes date, start and repo beside the log (`state/session-dirs.log`); the lookup matches those rows as well as the words. The log keeps its shape. 2 new checks, seen failing on the code before the fix.
+
 ## v0.1.14 — 2026-12-11
 
 **Rooms: many chats at once, one project each.** 422 checks (was 394), all passing, 1 could not look on Linux (the PowerShell wrapper). Warnings: 0 (no linter in this repo; nothing new). 0.1.14-1 goes to the AUR after the maintainer's local install test.
