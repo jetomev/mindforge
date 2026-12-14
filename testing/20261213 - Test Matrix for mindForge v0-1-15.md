@@ -13,11 +13,12 @@ Mark each row ✅ pass · ❌ fail (paste what you saw) · — not applicable.
 
 | # | Step | You should see | Result |
 |---|---|---|---|
-| A1 | in `~/Programs/aur-mindforge`: `nog install ./mindforge-0.1.15-1-any.pkg.tar.zst` | nog installs it, 0.1.14-1 → 0.1.15-1, no errors | |
-| A2 | `bash ~/Programs/mindforge/scripts/test-installed.sh` | the version is `mindforge 0.1.15`; `0 step(s) failed`, `OK` | |
-| A3 | (Claude runs it) in a repo with no queue row: `CLAUDE_PROJECT_DIR=$PWD /usr/bin/mindforge session-start` | "(this chat's project)" with that repo's name, no other project's lines (#81) | |
-| A4 | (Claude runs it) the same, in the forge-suite folder | "last session on it: 2026-12-13" or later, not 2026-10-31 (#82) | |
-| A5 | (Claude runs it) `/usr/bin/mindforge brief` | every project, as before | |
-| A6 | (Claude runs it) `cmp /usr/bin/mindforge <(git -C ~/Programs/mindforge show v0.1.15:bin/mindforge)` | nothing printed: the installed program is the tagged one | |
+| A1 | in `~/Programs/aur-mindforge`: `nog install ./mindforge-0.1.15-1-any.pkg.tar.zst` | nog installs it, 0.1.14-1 → 0.1.15-1, no errors | ✅ |
+| A2 | `bash ~/Programs/mindforge/scripts/test-installed.sh` | the version is `mindforge 0.1.15`; `0 step(s) failed`, `OK` | ✅ |
+| A3 | (Claude runs it) in a repo with no queue row: `CLAUDE_PROJECT_DIR=$PWD /usr/bin/mindforge session-start` | "(this chat's project)" with that repo's name, no other project's lines (#81) | ✅ |
+| A4 | (Claude runs it) the same, in the forge-suite folder | "last session on it: 2026-12-13" or later, not 2026-10-31 (#82) | ✅ |
+| A5 | (Claude runs it) `/usr/bin/mindforge brief` | every project, as before | ✅ |
+| A6 | (Claude runs it) `cmp /usr/bin/mindforge <(git -C ~/Programs/mindforge show v0.1.15:bin/mindforge)` | nothing printed: the installed program is the tagged one | ✅ |
 
 ## Verdict
+A1–A6 pass, 2026-12-13 19:24 (0.1.15-1 installed by the maintainer through nog; `test-installed.sh` 0 failed; A3 checked in a repo with no queue row, A4 in the forge-suite folder shows the 12-13 session; the installed program is identical to the tag).
