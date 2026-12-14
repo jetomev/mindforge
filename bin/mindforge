@@ -1224,6 +1224,30 @@ log_row() {
   return $rc
 }
 
+# O9 · Which folder a wrapped session ran in. The log row holds only words, and
+# "last session on it" found a project by its name in the focus -- a room that
+# wraps as "hypeForge room: ..." never named forge-suite, so its briefing showed
+# a session six weeks old. Side file, one line per wrap: date start repo. The
+# log keeps its shape; rows from before this still match by their words.
+note_session_dir() {
+  local sd="$1" st="$2" g=""
+  [ -n "$SID" ] && [ -r "$STATE/mark-dirs/$SID" ] && g=$(head -1 "$STATE/mark-dirs/$SID" 2>/dev/null)
+  [ -z "$g" ] && g=$(governing_repo "$PWD")
+  [ -n "$g" ] && [ -n "$sd" ] && [ -n "$st" ] || return 0
+  printf '%s\t%s\t%s\n' "$sd" "$st" "$g" >> "$STATE/session-dirs.log" 2>/dev/null || true
+}
+
+# last_session_on <name> <repo>: the newest log row whose focus names <name>,
+# or that was wrapped in <repo> (session-dirs.log).
+last_session_on() {
+  local name="$1" g="$2"
+  grep -v '^#' "$STATE/sessions.log" 2>/dev/null | STATE="$STATE" G="$g" awk -F'\t' -v b="$(basename "${name,,}")" '
+    BEGIN { f = ENVIRON["STATE"] "/session-dirs.log"
+            if (ENVIRON["G"] != "") while ((getline ln < f) > 0) { split(ln, p, "\t"); if (p[3] == ENVIRON["G"]) k[p[1] "\t" p[2]] = 1 } }
+    tolower($4) ~ ("(^|[^a-z0-9])" b "([^a-z0-9]|$)") || (($1 "\t" $2) in k && $6 == "wrapped") { l = $0 }
+    END { print l }'
+}
+
 # Replace the LAST row whose date, start, end and kind match with <new row>.
 # Every other byte of the log is copied untouched, into a temp file that is
 # then moved into place -- a failure part-way leaves the old log whole.
@@ -1459,6 +1483,7 @@ wrap() {
     printf '%s  closeout NOT recorded -- nothing was cleared%s\n' "$R" "$O" >&2
     return 1
   fi
+  if [ -n "$MK" ] && [ -r "$MK" ]; then note_session_dir "$(cut -f1 "$MK")" "$(cut -f2 "$MK")"; fi
   rm -f "$(wip_file)"          # wrapped work is no longer in flight
   # #37 · The banner follows the work. A focus that names a project with a
   # status script moves the pointer; one that names none leaves it alone.
@@ -2538,8 +2563,7 @@ project_brief() {
   fi
   # the last session whose focus names it
   local L
-  L=$(grep -v '^#' "$STATE/sessions.log" 2>/dev/null | awk -F'\t' -v n="${name,,}" -v b="$(basename "${name,,}")" \
-      'tolower($4) ~ ("(^|[^a-z0-9])" b "([^a-z0-9]|$)") { l = $0 } END { print l }')
+  L=$(last_session_on "$name" "$g")
   if [ -n "$L" ]; then
     printf 'last session on it: %s (%s–%s) — %s\n' "$(cut -f1 <<<"$L")" "$(cut -f2 <<<"$L")" "$(cut -f3 <<<"$L")" "$(cut -f4 <<<"$L")"
   else
@@ -2678,8 +2702,7 @@ session_start_project() {
     1) printf '%shooks: %s -- the briefing and the closeout floor will not run by themselves; see README, Install%s\n' "$R" "$hk" "$O" ;;
     2) printf '%shooks: could not check -- %s%s\n' "$R" "$hk" "$O" ;;
   esac
-  L=$(grep -v '^#' "$STATE/sessions.log" 2>/dev/null | awk -F'\t' -v b="$(basename "${name,,}")" \
-      'tolower($4) ~ ("(^|[^a-z0-9])" b "([^a-z0-9]|$)") { l = $0 } END { print l }')
+  L=$(last_session_on "$name" "$g")
   if [ -n "$L" ]; then
     printf 'last session on it: %s (%s–%s) — %s\n' "$(cut -f1 <<<"$L")" "$(cut -f2 <<<"$L")" "$(cut -f3 <<<"$L")" "$(cut -f4 <<<"$L")"
     W7=$(cut -sf7 <<<"$L" | tr ';' '\n' | sed 's/^ *//' | grep -iF -- "$(basename "$name")" | paste -sd ';' | sed 's/;/; /g')
