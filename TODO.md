@@ -1,6 +1,6 @@
 # mindForge — the list
 
-**Current release: v0.1.15** (13 Dec 2026) — rooms, two fixes from daily use (#81, #82). **AUR: 0.1.15-1 waits for his local install test.** Before: v0.1.14 (11 Dec 2026, rooms P1–P7; AUR 0.1.14-1 `ad170c2` after his test); v0.1.13 (16 Nov 2026, F-2 #77; AUR 0.1.13-1 `e2998bf` after his test); v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
+**Current release: v0.1.15** (13 Dec 2026) — rooms, two fixes from daily use (#81, #82). **AUR: 0.1.15-1 pushed (`0043597`) after his test passed** (A1–A6, 2026-12-13). Before: v0.1.14 (11 Dec 2026, rooms P1–P7; AUR 0.1.14-1 `ad170c2` after his test); v0.1.13 (16 Nov 2026, F-2 #77; AUR 0.1.13-1 `e2998bf` after his test); v0.1.12 (9 Nov 2026, F-1 #75; AUR 0.1.12-1 `adaccbf` after his test).
 **Tests:** `bash testing/run-tests.sh`, 426 checks, all passing, 1 could not look on Linux (13 Dec 2026, v0.1.15). **Release with `bash scripts/release.sh X.Y.Z`** after the docs commit. **His test of the installed package:** `bash scripts/test-installed.sh`.
 mindForge is the start-of-session briefing and end-of-session record for working with an AI companion. It tells each new session what happened last time and what is still open, so nothing depends on one conversation remembering.
 
@@ -11,7 +11,7 @@ mindForge is the start-of-session briefing and end-of-session record for working
 - [x] #81 a repo with no queue row gets its own briefing (`a3c2957`)
 - [x] #82 "last session on it" finds a wrap by its folder (`ce926ed`)
 - [x] 426 checks, all passing; the 4 new ones failed on the code before each fix
-- [ ] Released v0.1.15; AUR 0.1.15-1 after the maintainer's install test
+- [x] Released v0.1.15 (2026-12-13); his install test A1–A6 passed; AUR 0.1.15-1 pushed `0043597`
 
 ## 2026-12-11 · Rooms: many chats at once (P1–P7, approved by the maintainer; v0.1.14)
 *From the token review of the same day: every chat opened with another project's board, and chats running at once could overwrite each other's notes.*
